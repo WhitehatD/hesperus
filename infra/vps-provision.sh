@@ -90,6 +90,7 @@ echo "== 4/6: ufw — board ingress ports only =="
 ufw allow 8000/tcp comment 'hesperus-iot board ingress (HTTP upload)'
 ufw allow 1883/tcp comment 'hesperus-iot board ingress (MQTT)'
 ufw allow 2223/tcp comment 'hesperus camera device gateway (SSH tunnels)'
+ufw allow 8555 comment 'hesperus go2rtc WebRTC media (TCP+UDP)'
 
 echo "== 5/6: nginx vhost — hesperus.ciocandco.com (HTTP-only bootstrap) =="
 # Two-stage write: the HTTPS server block references cert files that don't
@@ -170,6 +171,17 @@ server {
     # All other REST API paths are FastAPI (images, capture, firmware, energy,
     # schedules...). The dashboard's browser client falls back to same-origin
     # /api/* when NEXT_PUBLIC_API_URL is unset; no prefix stripping, URI as-is.
+    # Live camera video signalling (WebSocket) — server/app/api/device_routes.py
+    location ~ ^/api/devices/[0-9]+/stream$ {
+        proxy_pass http://hesperus_server;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 3600s;
+    }
+
     location /api/ {
         proxy_pass http://hesperus_server;
         proxy_set_header Host $host;

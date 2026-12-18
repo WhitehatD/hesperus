@@ -1,11 +1,11 @@
 "use client";
 
 // Live view and controls for a server-managed camera (server/app/devices).
-// Video is the camera's own 1280x720 H.264, passed through by the server
-// untouched (see useLiveVideo); captures use the camera's full-resolution
+// Video is the camera's own 1280x720 H.264 relayed by go2rtc (WebRTC, MSE
+// fallback; see GoLiveVideo); captures use the camera's full-resolution
 // snapshot and go into the gallery and analysis pipeline.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import buttons from "@/components/common/buttons.module.css";
 import {
 	type CameraDevice,
@@ -15,8 +15,8 @@ import {
 	cameraPresets,
 	cameraSavePreset,
 } from "@/lib/api-client";
+import GoLiveVideo, { type LiveMode } from "./GoLiveVideo";
 import styles from "./LiveCamera.module.css";
-import { useLiveVideo } from "./useLiveVideo";
 
 type Direction = "left" | "right" | "up" | "down";
 const KEYS: Record<string, Direction> = {
@@ -44,18 +44,19 @@ export default function LiveCamera({
 	apiBase: string;
 }) {
 	const online = camera.state === "online";
-	const videoRef = useRef<HTMLVideoElement>(null);
-	const video = useLiveVideo(
-		videoRef,
-		online ? `${apiBase}/api/devices/${camera.id}/live` : null,
-	);
+	const [mode, setMode] = useState<LiveMode>("connecting");
+	const [modeDetail, setModeDetail] = useState("");
+	const onMode = useCallback((m: LiveMode, d: string) => {
+		setMode(m);
+		setModeDetail(d);
+	}, []);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [note, setNote] = useState("");
 	const [steps, setSteps] = useState(1);
 	const [presets, setPresets] = useState<Record<string, string>>({});
 	const [preset, setPreset] = useState("");
 	const [viewName, setViewName] = useState("");
-	const streaming = video.state === "playing";
+	const streaming = mode === "WebRTC" || mode === "MSE";
 
 	const run = useCallback(
 		async (label: string, fn: () => Promise<string | undefined>) => {
@@ -114,13 +115,10 @@ export default function LiveCamera({
 	return (
 		<div className={styles.live}>
 			<div className={styles.viewport}>
-				{/* biome-ignore lint/a11y/useMediaCaption: live camera video, no audio */}
-				<video
-					ref={videoRef}
+				<GoLiveVideo
 					className={styles.frame}
-					muted
-					playsInline
-					autoPlay
+					src={online ? `${apiBase}/api/devices/${camera.id}/stream` : null}
+					onMode={onMode}
 				/>
 				{(!online || !streaming) && (
 					<div className={styles.overlay}>
@@ -128,16 +126,14 @@ export default function LiveCamera({
 							? camera.state === "error"
 								? camera.last_error || "Camera error"
 								: "Camera offline"
-							: video.state === "error"
-								? video.error || "Reconnecting video…"
+							: mode === "error"
+								? modeDetail || "Reconnecting video…"
 								: "Starting video…"}
 					</div>
 				)}
 				<div className={styles.tag}>
 					{camera.name}
-					{streaming && camera.live?.width
-						? ` · ${camera.live.width}×${camera.live.height} · ${camera.live.fps} fps`
-						: ""}
+					{streaming ? ` · ${mode}` : ""}
 				</div>
 			</div>
 

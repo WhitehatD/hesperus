@@ -126,6 +126,14 @@ class Settings(BaseSettings):
     device_data_dir: str = "./data/devices"
     # Fernet key encrypting camera logins at rest. Production must set it.
     device_secret_key: str = ""
+    # Address the camera tunnels listen on inside this container. Loopback by
+    # default; production uses 0.0.0.0 so the go2rtc container on the private
+    # compose network can read the camera's RTSP (the ports are never published).
+    device_tunnel_bind: str = "127.0.0.1"
+    # Hostname this server is reached by from the go2rtc container.
+    device_tunnel_host: str = "127.0.0.1"
+    # go2rtc (live video relay, WebRTC with MSE fallback). Empty = live view off.
+    go2rtc_url: str = ""
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 

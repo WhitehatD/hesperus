@@ -55,7 +55,7 @@ class DeviceManager:
         self._synced_at: dict[int, float] = {}
         self._task: asyncio.Task | None = None
         self._busy = False
-        self.feeds: dict[int, "LiveFeed"] = {}
+        self._registered: dict[int, str] = {}   # device id -> src registered in go2rtc
 
     # ── adoption ──
     def adoption_code(self, token: str) -> str:
@@ -131,9 +131,6 @@ class DeviceManager:
     def detach(self, device_id: int, session) -> None:
         if self.sessions.get(device_id) is session:
             del self.sessions[device_id]
-            feed = self.feeds.pop(device_id, None)
-            if feed is not None:
-                feed.stop()
             self.health[device_id] = {"state": "offline", "checked": time.time()}
             print(f"[DEVICES] #{device_id} disconnected")
 
@@ -178,10 +175,14 @@ class DeviceManager:
                         device.tls_pin = cam.pin
                         await db.commit()
 
-    async def live_feed(self, device_id: int):
-        """Shared live reader for a camera, (re)started with its current tunnel port."""
+    async def live_stream(self, device_id: int) -> str:
+        """Register (or refresh) the camera's main RTSP stream with go2rtc and
+        return the go2rtc stream name. Credentials live only in go2rtc's memory."""
         import urllib.parse
-        from app.devices.live import STREAM_PATH, LiveFeed
+
+        import httpx
+        if not settings.go2rtc_url:
+            raise CameraError("Live video relay is not configured")
         async with database.async_session() as db:
             device = await db.get(Device, device_id)
             if device is None:
@@ -192,10 +193,18 @@ class DeviceManager:
                 raise CameraError("Camera login not set")
             password = urllib.parse.quote(device_secrets.decrypt(device.password_encrypted), safe="")
             user = urllib.parse.quote(device.username, safe="")
-            url = f"rtsp://{user}:{password}@127.0.0.1:{device.rtsp_port}/{STREAM_PATH}"
-        feed = self.feeds.setdefault(device_id, LiveFeed(device_id))
-        feed.ensure(url)
-        return feed
+            src = (f"rtsp://{user}:{password}@{settings.device_tunnel_host}:"
+                   f"{device.rtsp_port}/live1.sdp#media=video")
+        name = f"device{device_id}"
+        if self._registered.get(device_id) != src:
+            async with httpx.AsyncClient(base_url=settings.go2rtc_url, timeout=10) as client:
+                # PATCH keeps it in memory; PUT would write the camera password
+                # into go2rtc.yaml
+                r = await client.patch("/api/streams", params={"name": name, "src": src})
+                if r.status_code >= 400:
+                    raise CameraError(f"Live relay refused the stream ({r.status_code})")
+            self._registered[device_id] = src
+        return name
 
     async def primary(self) -> Device | None:
         async with database.async_session() as db:
@@ -252,8 +261,6 @@ class DeviceManager:
             self._task = None
         for device_id in list(self.sessions):
             self.disconnect(device_id)
-        for feed in self.feeds.values():
-            feed.stop()
 
     # ── board command topic ──
     def _publish(self, status: str, task_id: int | None = None, detail: str = "") -> None:

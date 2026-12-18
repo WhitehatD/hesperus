@@ -83,11 +83,31 @@ services:
       - DEVICE_GATEWAY_PORT=2223
       - DEVICE_GATEWAY_PUBLIC_HOST=${DEVICE_GATEWAY_PUBLIC_HOST:-46.62.200.8}
       - DEVICE_DATA_DIR=/app/data/devices
+      - DEVICE_TUNNEL_BIND=0.0.0.0     # tunnel ports reachable from go2rtc on the compose network only
+      - DEVICE_TUNNEL_HOST=server
+      - GO2RTC_URL=http://go2rtc:1984
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - CLAUDE_SONNET_MODEL=${CLAUDE_SONNET_MODEL:-claude-sonnet-4-6}
       - CLAUDE_HAIKU_MODEL=${CLAUDE_HAIKU_MODEL:-claude-haiku-4-5-20251001}
       - TZ=Europe/Brussels
+
+  # ── Live video relay for cameras (go2rtc/go2rtc.yaml) ─
+  #  WebRTC media on 8555 TCP+UDP is public; its API (1984) stays on the
+  #  compose network and is reached only through the server's authenticated
+  #  /api/devices/{id}/stream proxy.
+  go2rtc:
+    image: alexxit/go2rtc:1.11.0
+    container_name: hesperus-go2rtc
+    user: "65534:65534"
+    restart: unless-stopped
+    ports:
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+    environment:
+      - GO2RTC_PUBLIC_IP=${GO2RTC_PUBLIC_IP:-46.62.200.8}
+    volumes:
+      - ./go2rtc/go2rtc.yaml:/config/go2rtc.yaml:ro
 
   # ── Override dashboard to use GHCR image ─────────────
   dashboard:

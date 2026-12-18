@@ -6,7 +6,7 @@ Hesperus — Camera management API (owner login required, see app/auth.py).
   POST   /api/devices/{id}/adoption        fresh adoption code for a pending camera
   PATCH  /api/devices/{id}                 name, primary, login, timezone
   DELETE /api/devices/{id}                 drop the tunnel, tell the camera to forget, delete
-  GET    /api/devices/{id}/live            live H.264 1280x720 as fragmented MP4 (devices/live.py)
+  WS     /api/devices/{id}/stream          live video via go2rtc (WebRTC, MSE fallback)
   GET    /api/devices/{id}/snapshot        current full-resolution JPEG (not stored)
   POST   /api/devices/{id}/capture         snapshot into the gallery + analysis
   POST   /api/devices/{id}/move            {direction, steps}
@@ -18,11 +18,15 @@ Hesperus — Camera management API (owner login required, see app/auth.py).
 
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response, StreamingResponse
+import asyncio
+
+from fastapi import APIRouter, HTTPException, WebSocket
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
+from app.auth import COOKIE_NAME, auth_enabled, valid_session_token
+from app.config import settings
 from app.db import database
 from app.devices import secrets as device_secrets
 from app.devices.dlink import CameraError, DLinkCamera
@@ -79,7 +83,6 @@ def _view(device: Device) -> dict:
         "last_seen": _iso(device.last_seen),
         "last_error": health.get("error") or device.last_error,
         "adoption_expires": _iso(device.token_expires) if device.status == "pending" else None,
-        "live": manager.feeds[device.id].status() if device.id in manager.feeds else None,
     }
 
 
@@ -190,32 +193,56 @@ async def delete_device(device_id: int):
     return {"ok": True, "camera_forgot": forgotten}
 
 
-@router.get("/{device_id}/live")
-async def live(device_id: int):
-    """The camera's own 1280x720 H.264, remuxed to fragmented MP4 (no re-encode).
-    Played in the browser with Media Source Extensions; codec string in X-Codec."""
+@router.websocket("/{device_id}/stream")
+async def stream(websocket: WebSocket, device_id: int):
+    """Live video signalling for the go2rtc player (WebRTC, MSE fallback).
+
+    Proxies the browser's WebSocket to go2rtc's /api/ws for this camera; go2rtc
+    itself is never exposed. WebSockets bypass OwnerAuthMiddleware (it only
+    handles HTTP scopes), so the owner cookie is checked here."""
+    import websockets
+
+    if auth_enabled() and not valid_session_token(websocket.cookies.get(COOKIE_NAME)):
+        await websocket.close(code=4401)
+        return
+    await websocket.accept()
     try:
-        feed = await manager.live_feed(device_id)
-        queue = await feed.subscribe()
-    except (CameraError, ValueError) as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
-    except TimeoutError as e:
-        raise HTTPException(status_code=504, detail=str(e)) from e
+        name = await manager.live_stream(device_id)
+    except (CameraError, ValueError, OSError) as e:
+        await websocket.send_json({"type": "error", "value": str(e)})
+        await websocket.close(code=1011)
+        return
+    upstream_url = settings.go2rtc_url.replace("http", "ws", 1) + f"/api/ws?src={name}"
+    try:
+        async with websockets.connect(upstream_url, max_size=None, open_timeout=10) as upstream:
+            async def to_upstream():
+                while True:
+                    msg = await websocket.receive()
+                    if msg["type"] == "websocket.disconnect":
+                        return
+                    if msg.get("text") is not None:
+                        await upstream.send(msg["text"])
+                    elif msg.get("bytes") is not None:
+                        await upstream.send(msg["bytes"])
 
-    async def body():
+            async def to_browser():
+                async for msg in upstream:
+                    if isinstance(msg, bytes):
+                        await websocket.send_bytes(msg)
+                    else:
+                        await websocket.send_text(msg)
+
+            tasks = [asyncio.create_task(to_upstream()), asyncio.create_task(to_browser())]
+            _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for t in pending:
+                t.cancel()
+    except (OSError, websockets.WebSocketException):
+        pass
+    finally:
         try:
-            while True:
-                chunk = await queue.get()
-                if chunk is None:
-                    return
-                yield chunk
-        finally:
-            feed.unsubscribe(queue)
-
-    return StreamingResponse(
-        body(), media_type="video/mp4",
-        # nginx must not buffer an endless response
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Codec": feed.codec})
+            await websocket.close()
+        except RuntimeError:
+            pass
 
 
 @router.get("/{device_id}/snapshot")

@@ -245,15 +245,6 @@ export interface CameraDevice {
 	last_seen: string | null;
 	last_error: string | null;
 	adoption_expires: string | null;
-	live: {
-		running: boolean;
-		streaming: boolean;
-		fps: number;
-		width: number;
-		height: number;
-		viewers: number;
-		error: string | null;
-	} | null;
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };

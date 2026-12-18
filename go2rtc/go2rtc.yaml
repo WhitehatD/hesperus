@@ -1,0 +1,20 @@
+# go2rtc — live video relay for server-managed cameras (server/app/devices).
+#
+# The server registers each camera's RTSP stream (through its device tunnel)
+# at runtime via the API, so no camera address or password is in this file.
+# Browsers never reach go2rtc directly: they open /api/devices/{id}/stream on
+# the server, which checks the owner login and proxies the WebSocket here.
+# Media flows over WebRTC (port 8555, TCP and UDP) or, as fallback, MSE over
+# that same WebSocket.
+api:
+  listen: ":1984"         # compose network only, never published
+rtsp:
+  listen: ""              # no RTSP server
+srtp:
+  listen: ""
+webrtc:
+  listen: ":8555"
+  candidates:
+    - ${GO2RTC_PUBLIC_IP}:8555
+log:
+  level: warn

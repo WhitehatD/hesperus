@@ -117,12 +117,13 @@ class _DeviceSSHServer(asyncssh.SSHServer):
         return self._listen(listen_host, listen_port)
 
     async def _listen(self, listen_host, listen_port):
-        # Loopback only; the forwarded channel carries back the address the device
-        # asked for, which is what its client matches on.
+        # Bound to DEVICE_TUNNEL_BIND (loopback, or the private compose network in
+        # production), never published on the host. The forwarded channel carries
+        # back the address the device asked for, which its client matches on.
         for attempt in range(10):
             try:
                 listener = await self.conn.forward_local_port(
-                    "127.0.0.1", listen_port, listen_host, listen_port)
+                    settings.device_tunnel_bind, listen_port, listen_host, listen_port)
                 self.listeners.append(listener)
                 return listener
             except OSError:
