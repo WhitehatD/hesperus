@@ -6,7 +6,8 @@ Hesperus — Camera management API (owner login required, see app/auth.py).
   POST   /api/devices/{id}/adoption        fresh adoption code for a pending camera
   PATCH  /api/devices/{id}                 name, primary, login, timezone
   DELETE /api/devices/{id}                 drop the tunnel, tell the camera to forget, delete
-  GET    /api/devices/{id}/snapshot        current JPEG (not stored)
+  GET    /api/devices/{id}/live            live H.264 1280x720 as fragmented MP4 (devices/live.py)
+  GET    /api/devices/{id}/snapshot        current full-resolution JPEG (not stored)
   POST   /api/devices/{id}/capture         snapshot into the gallery + analysis
   POST   /api/devices/{id}/move            {direction, steps}
   GET    /api/devices/{id}/presets         saved views
@@ -18,7 +19,7 @@ Hesperus — Camera management API (owner login required, see app/auth.py).
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
@@ -78,6 +79,7 @@ def _view(device: Device) -> dict:
         "last_seen": _iso(device.last_seen),
         "last_error": health.get("error") or device.last_error,
         "adoption_expires": _iso(device.token_expires) if device.status == "pending" else None,
+        "live": manager.feeds[device.id].status() if device.id in manager.feeds else None,
     }
 
 
@@ -188,6 +190,34 @@ async def delete_device(device_id: int):
     return {"ok": True, "camera_forgot": forgotten}
 
 
+@router.get("/{device_id}/live")
+async def live(device_id: int):
+    """The camera's own 1280x720 H.264, remuxed to fragmented MP4 (no re-encode).
+    Played in the browser with Media Source Extensions; codec string in X-Codec."""
+    try:
+        feed = await manager.live_feed(device_id)
+        queue = await feed.subscribe()
+    except (CameraError, ValueError) as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except TimeoutError as e:
+        raise HTTPException(status_code=504, detail=str(e)) from e
+
+    async def body():
+        try:
+            while True:
+                chunk = await queue.get()
+                if chunk is None:
+                    return
+                yield chunk
+        finally:
+            feed.unsubscribe(queue)
+
+    return StreamingResponse(
+        body(), media_type="video/mp4",
+        # nginx must not buffer an endless response
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Codec": feed.codec})
+
+
 @router.get("/{device_id}/snapshot")
 async def snapshot(device_id: int):
     jpeg = await _camera(device_id, DLinkCamera.snapshot)
@@ -207,8 +237,7 @@ async def capture(device_id: int):
 
 @router.post("/{device_id}/move")
 async def move(device_id: int, body: Move):
-    await _camera(device_id, DLinkCamera.move, body.direction, body.steps)
-    return {"ok": True}
+    return await _camera(device_id, DLinkCamera.move_checked, body.direction, body.steps)
 
 
 @router.get("/{device_id}/presets")

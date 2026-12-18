@@ -213,6 +213,19 @@ class DLinkCamera:
         if b"NG " in reply or b"ERROR" in reply:
             raise CameraError("Movement rejected")
 
+    def move_checked(self, direction: str, steps: int = 1) -> dict:
+        """Move and report whether the head actually turned. At a pan/tilt limit the
+        camera accepts the command but stays put; callers should say so."""
+        before = self.position()
+        self.move(direction, steps)
+        after = before
+        for _ in range(6):
+            time.sleep(0.3)
+            after = self.position()
+            if after != before:
+                break
+        return {"moved": after != before, "position": list(after)}
+
     # ── Hesperus agent on the camera ──
     def agent_status(self) -> dict[str, str]:
         body = self.request("/cgi-bin/hesperus.cgi").decode("utf8", "replace")

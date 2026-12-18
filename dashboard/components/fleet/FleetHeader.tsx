@@ -58,15 +58,9 @@ export default function FleetHeader({
 				<Link
 					href="/cameras"
 					className={`${styles.fleetChip} ${styles.cameraLink}`}
+					title="Add, set up and remove cameras"
 				>
 					Cameras
-				</Link>
-				<Link
-					href="/camera"
-					className={`${styles.fleetChip} ${styles.cameraLink}`}
-					title="Open on a phone to use it as the camera"
-				>
-					Phone camera
 				</Link>
 				<span className={styles.fleetChip}>
 					{nodeCount} node{nodeCount !== 1 ? "s" : ""}

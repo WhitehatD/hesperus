@@ -33,3 +33,4 @@ cryptography>=44.0.0
 asyncssh>=2.21,<3
 defusedxml>=0.7
 tzdata>=2024.1
+av>=14,<16  # live view: RTSP H.264 remux to fMP4 (app/devices/live.py)

@@ -5,22 +5,20 @@
 // everything here goes browser -> server -> tunnel -> camera. No camera address,
 // port forward or password ever reaches the browser.
 //
+// Setup only: adding, login, agent camera and removal. The live view and
+// controls are the shared LiveCamera component (also on the board's Live tab).
+//
 // Adding a camera: name it here, copy the adoption code, paste it into the
 // camera's own page (/cgi-bin/hesperus.cgi?action=adopt&code=...) once from the
 // local network. The code expires after an hour and works once.
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import LiveCamera from "@/components/camera/LiveCamera";
 import buttons from "@/components/common/buttons.module.css";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import {
 	type CameraDevice,
-	cameraCapture,
-	cameraGotoPreset,
-	cameraMove,
-	cameraPresets,
-	cameraSavePreset,
-	cameraSnapshotUrl,
 	createCamera,
 	deleteCamera,
 	listCameras,
@@ -55,17 +53,11 @@ function CameraPanel({
 	camera: CameraDevice;
 	onChanged: () => void;
 }) {
-	const [bust, setBust] = useState(Date.now());
 	const [busy, setBusy] = useState(false);
 	const [note, setNote] = useState("");
-	const [steps, setSteps] = useState(1);
-	const [presets, setPresets] = useState<Record<string, string>>({});
-	const [preset, setPreset] = useState("");
-	const [viewName, setViewName] = useState("");
 	const [password, setPassword] = useState("");
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [code, setCode] = useState<string | null>(null);
-	const live = camera.state === "online";
 
 	const run = useCallback(async (label: string, fn: () => Promise<unknown>) => {
 		setBusy(true);
@@ -79,24 +71,6 @@ function CameraPanel({
 			setBusy(false);
 		}
 	}, []);
-
-	useEffect(() => {
-		if (!live) return;
-		const t = setInterval(() => setBust(Date.now()), 2000);
-		cameraPresets(API, camera.id)
-			.then((p) => {
-				setPresets(p);
-				setPreset((cur) => cur || Object.keys(p)[0] || "");
-			})
-			.catch(() => {});
-		return () => clearInterval(t);
-	}, [live, camera.id]);
-
-	const move = (dir: "left" | "right" | "up" | "down") =>
-		run(`Move ${dir}`, async () => {
-			await cameraMove(API, camera.id, dir, steps);
-			setBust(Date.now());
-		});
 
 	return (
 		<section className={styles.camera}>
@@ -143,137 +117,7 @@ function CameraPanel({
 					)}
 				</div>
 			) : (
-				<>
-					<div className={styles.viewport}>
-						{live ? (
-							// biome-ignore lint/performance/noImgElement: live camera frames, not static assets
-							<img
-								src={cameraSnapshotUrl(API, camera.id, bust)}
-								alt={`${camera.name} live`}
-								className={styles.frame}
-							/>
-						) : (
-							<div className={styles.placeholder}>
-								{camera.state === "error"
-									? camera.last_error || "Camera error"
-									: camera.has_login
-										? "Waiting for the camera to connect"
-										: "Set the camera login below"}
-							</div>
-						)}
-					</div>
-
-					<div className={styles.controls}>
-						<div className={styles.pad}>
-							<button
-								type="button"
-								disabled={!live || busy}
-								onClick={() => move("up")}
-							>
-								▲
-							</button>
-							<div>
-								<button
-									type="button"
-									disabled={!live || busy}
-									onClick={() => move("left")}
-								>
-									◀
-								</button>
-								<select
-									aria-label="Step size"
-									value={steps}
-									onChange={(e) => setSteps(Number(e.target.value))}
-								>
-									<option value={1}>1×</option>
-									<option value={2}>2×</option>
-									<option value={3}>3×</option>
-								</select>
-								<button
-									type="button"
-									disabled={!live || busy}
-									onClick={() => move("right")}
-								>
-									▶
-								</button>
-							</div>
-							<button
-								type="button"
-								disabled={!live || busy}
-								onClick={() => move("down")}
-							>
-								▼
-							</button>
-						</div>
-
-						<div className={styles.group}>
-							<select
-								aria-label="Saved views"
-								value={preset}
-								onChange={(e) => setPreset(e.target.value)}
-								disabled={!live}
-							>
-								{Object.entries(presets).map(([slot, name]) => (
-									<option key={slot} value={slot}>
-										{name}
-									</option>
-								))}
-							</select>
-							<button
-								type="button"
-								className={`${buttons.btn} ${buttons.btnSecondary}`}
-								disabled={!live || busy || !preset}
-								onClick={() =>
-									run("Go to view", () =>
-										cameraGotoPreset(API, camera.id, preset),
-									)
-								}
-							>
-								Go to view
-							</button>
-							<input
-								aria-label="New view name"
-								placeholder="New view"
-								maxLength={14}
-								pattern="[A-Za-z0-9_]{1,14}"
-								value={viewName}
-								disabled={!live}
-								onChange={(e) => setViewName(e.target.value)}
-							/>
-							<button
-								type="button"
-								className={`${buttons.btn} ${buttons.btnSecondary}`}
-								disabled={
-									!live || busy || !/^[A-Za-z0-9_]{1,14}$/.test(viewName)
-								}
-								onClick={() =>
-									run("Save view", async () => {
-										setPresets(
-											await cameraSavePreset(API, camera.id, viewName),
-										);
-										setViewName("");
-									})
-								}
-							>
-								Save view
-							</button>
-						</div>
-
-						<button
-							type="button"
-							className={`${buttons.btn} ${buttons.btnPrimary}`}
-							disabled={!live || busy}
-							onClick={() =>
-								run("Capture", async () => {
-									const id = await cameraCapture(API, camera.id);
-									setNote(`Capture: task #${id} sent to analysis`);
-								})
-							}
-						>
-							Capture to gallery
-						</button>
-					</div>
-				</>
+				<LiveCamera camera={camera} apiBase={API} />
 			)}
 
 			{note && <p className={styles.note}>{note}</p>}
@@ -391,6 +235,13 @@ export default function CamerasPage() {
 					</Link>
 					<h1 className={styles.title}>Cameras</h1>
 				</div>
+				<Link
+					href="/camera"
+					className={styles.back}
+					title="Use a phone as a camera instead"
+				>
+					Phone camera
+				</Link>
 				<form
 					className={styles.add}
 					onSubmit={(e) => {

@@ -214,3 +214,29 @@ def test_devices_api_lists_and_creates(client, device_env, monkeypatch):
     # the token is never stored or returned except inside the one adoption code
     assert "token" not in str(listed)
     assert client.post("/api/devices", json={"name": "x", "kind": "nope"}).status_code == 422
+
+
+def test_live_fragments_start_at_keyframe_and_late_viewers_get_the_gop():
+    import struct
+    from app.devices.live import LiveFeed, _Sink, _codec
+
+    def box(kind, payload=b""):
+        return struct.pack(">I", 8 + len(payload)) + kind + payload
+
+    def mdat(nal_type):
+        nal = bytes([nal_type]) + b"\x00" * 3
+        return box(b"mdat", struct.pack(">I", len(nal)) + nal)
+
+    avcc = b"avcC" + bytes([1, 0x64, 0x00, 0x1F])
+    feed = LiveFeed(1)
+    sink = _Sink(feed)
+    stream = box(b"ftyp") + box(b"moov", avcc)
+    stream += box(b"moof") + mdat(1)          # P-frame before any keyframe: dropped
+    stream += box(b"moof") + mdat(5)          # IDR starts the GOP
+    stream += box(b"moof") + mdat(1)
+    sink.write(stream[:13])                   # arrives in arbitrary pieces
+    sink.write(stream[13:])
+    assert feed.codec == "avc1.64001F"
+    assert feed.init.startswith(box(b"ftyp"))
+    assert len(feed.gop) == 2
+    assert _codec(b"") == "avc1.42E01F"

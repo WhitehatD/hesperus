@@ -55,6 +55,7 @@ class DeviceManager:
         self._synced_at: dict[int, float] = {}
         self._task: asyncio.Task | None = None
         self._busy = False
+        self.feeds: dict[int, "LiveFeed"] = {}
 
     # ── adoption ──
     def adoption_code(self, token: str) -> str:
@@ -130,6 +131,9 @@ class DeviceManager:
     def detach(self, device_id: int, session) -> None:
         if self.sessions.get(device_id) is session:
             del self.sessions[device_id]
+            feed = self.feeds.pop(device_id, None)
+            if feed is not None:
+                feed.stop()
             self.health[device_id] = {"state": "offline", "checked": time.time()}
             print(f"[DEVICES] #{device_id} disconnected")
 
@@ -173,6 +177,25 @@ class DeviceManager:
                     if pin_before is None and cam.pin:
                         device.tls_pin = cam.pin
                         await db.commit()
+
+    async def live_feed(self, device_id: int):
+        """Shared live reader for a camera, (re)started with its current tunnel port."""
+        import urllib.parse
+        from app.devices.live import STREAM_PATH, LiveFeed
+        async with database.async_session() as db:
+            device = await db.get(Device, device_id)
+            if device is None:
+                raise CameraError("No such device")
+            if device.id not in self.sessions:
+                raise CameraError("Camera is not connected")
+            if not device.password_encrypted:
+                raise CameraError("Camera login not set")
+            password = urllib.parse.quote(device_secrets.decrypt(device.password_encrypted), safe="")
+            user = urllib.parse.quote(device.username, safe="")
+            url = f"rtsp://{user}:{password}@127.0.0.1:{device.rtsp_port}/{STREAM_PATH}"
+        feed = self.feeds.setdefault(device_id, LiveFeed(device_id))
+        feed.ensure(url)
+        return feed
 
     async def primary(self) -> Device | None:
         async with database.async_session() as db:
@@ -229,6 +252,8 @@ class DeviceManager:
             self._task = None
         for device_id in list(self.sessions):
             self.disconnect(device_id)
+        for feed in self.feeds.values():
+            feed.stop()
 
     # ── board command topic ──
     def _publish(self, status: str, task_id: int | None = None, detail: str = "") -> None:

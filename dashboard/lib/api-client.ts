@@ -245,6 +245,15 @@ export interface CameraDevice {
 	last_seen: string | null;
 	last_error: string | null;
 	adoption_expires: string | null;
+	live: {
+		running: boolean;
+		streaming: boolean;
+		fps: number;
+		width: number;
+		height: number;
+		viewers: number;
+		error: string | null;
+	} | null;
 }
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -318,8 +327,8 @@ export async function cameraMove(
 	id: number,
 	direction: "left" | "right" | "up" | "down",
 	steps: number,
-): Promise<void> {
-	await request(`${apiBase}/api/devices/${id}/move`, {
+): Promise<{ moved: boolean; position: [number, number] }> {
+	return request(`${apiBase}/api/devices/${id}/move`, {
 		method: "POST",
 		headers: JSON_HEADERS,
 		body: JSON.stringify({ direction, steps }),

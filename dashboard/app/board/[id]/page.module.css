@@ -132,3 +132,13 @@
 		grid-template-rows: auto auto 1fr 270px;
 	}
 }
+
+.emptyLive {
+	padding: var(--space-4);
+	color: var(--text-secondary);
+	font-size: var(--text-md);
+}
+
+.emptyLive a {
+	color: var(--accent);
+}

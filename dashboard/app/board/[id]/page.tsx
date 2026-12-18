@@ -10,6 +10,7 @@ import Lightbox from "@/components/board/Lightbox";
 import ScheduleEditModal from "@/components/board/ScheduleEditModal";
 import SchedulesPanel from "@/components/board/SchedulesPanel";
 import UploadProgressBar from "@/components/board/UploadProgressBar";
+import LiveCamera from "@/components/camera/LiveCamera";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useActionFeedback } from "@/hooks/useActionFeedback";
 import { useBoardLog } from "@/hooks/useBoardLog";
@@ -24,6 +25,8 @@ import {
 	deleteImage as apiDeleteImage,
 	deleteSchedule as apiDeleteSchedule,
 	saveSchedule as apiSaveSchedule,
+	type CameraDevice,
+	listCameras,
 	postCapture,
 	postEnergyReset,
 	postPing,
@@ -47,11 +50,28 @@ export default function BoardPage({
 }) {
 	const { id: boardId } = use(params);
 	const apiBase = process.env.NEXT_PUBLIC_API_URL || "";
+	const [cameras, setCameras] = useState<CameraDevice[]>([]);
+	useEffect(() => {
+		let alive = true;
+		const load = () =>
+			listCameras(apiBase)
+				.then((c) => alive && setCameras(c))
+				.catch(() => {});
+		load();
+		const t = setInterval(load, 5000);
+		return () => {
+			alive = false;
+			clearInterval(t);
+		};
+	}, [apiBase]);
+	const liveCamera =
+		cameras.find((c) => c.primary && c.status === "enrolled") ??
+		cameras.find((c) => c.status === "enrolled");
 
 	const [selectedImage, setSelectedImage] = useState<ImageCapture | null>(null);
 	const [activeTab, setActiveTab] = useState<
-		"gallery" | "schedules" | "energy"
-	>("gallery");
+		"live" | "gallery" | "schedules" | "energy"
+	>("live");
 	const [editingSchedule, setEditingSchedule] =
 		useState<EditingSchedule | null>(null);
 	const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -563,6 +583,13 @@ export default function BoardPage({
 					<div className={styles.panelTabs}>
 						<button
 							type="button"
+							className={`${styles.panelTab} ${activeTab === "live" ? styles.active : ""}`}
+							onClick={() => setActiveTab("live")}
+						>
+							Live
+						</button>
+						<button
+							type="button"
 							className={`${styles.panelTab} ${activeTab === "gallery" ? styles.active : ""}`}
 							onClick={() => setActiveTab("gallery")}
 						>
@@ -596,6 +623,16 @@ export default function BoardPage({
 					</div>
 
 					<div className={styles.panelContent}>
+						{activeTab === "live" &&
+							(liveCamera ? (
+								<LiveCamera camera={liveCamera} apiBase={apiBase} />
+							) : (
+								<p className={styles.emptyLive}>
+									No camera adopted yet. Add one under{" "}
+									<a href="/cameras">Cameras</a>.
+								</p>
+							))}
+
 						{activeTab === "gallery" && (
 							<GalleryPanel
 								images={gallery.images}

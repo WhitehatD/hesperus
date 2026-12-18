@@ -123,13 +123,12 @@ export default function BoardHeader({
 				>
 					Refresh
 				</button>
-				{/* The phone page that stands in for the board (app/camera). */}
 				<Link
-					href="/camera"
+					href="/cameras"
 					className={`${buttons.btnAction} ${styles.actionBtn}`}
-					title="Open on a phone to use it as the camera"
+					title="Add, set up and remove cameras"
 				>
-					Phone camera
+					Cameras
 				</Link>
 				<ActionFeedback
 					align="right"

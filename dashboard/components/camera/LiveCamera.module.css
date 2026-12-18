@@ -1,0 +1,136 @@
+.live {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-3);
+}
+
+.viewport {
+	position: relative;
+	aspect-ratio: 16 / 9;
+	background: var(--media-bg);
+	border-radius: var(--radius-lg);
+	overflow: hidden;
+}
+
+.frame {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+}
+
+.overlay {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: var(--space-4);
+	text-align: center;
+	color: var(--text-secondary);
+	font-size: var(--text-md);
+	background: rgba(0, 0, 0, 0.55);
+}
+
+.tag {
+	position: absolute;
+	left: var(--space-2);
+	top: var(--space-2);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	color: var(--text-primary);
+	background: rgba(0, 0, 0, 0.55);
+	border-radius: var(--radius-xs);
+	padding: 2px 6px;
+}
+
+.controls {
+	display: flex;
+	gap: var(--space-4);
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+
+.pad {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.padRow,
+.row {
+	display: flex;
+	gap: var(--space-1);
+	align-items: center;
+}
+
+.row {
+	gap: var(--space-2);
+}
+
+.pad button {
+	width: 40px;
+	height: 34px;
+	font-size: 13px;
+	color: var(--text-primary);
+	background: var(--bg-elevated);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-md);
+	cursor: pointer;
+}
+
+.pad button:hover:not(:disabled) {
+	background: var(--bg-surface-hover);
+	border-color: var(--border-accent);
+}
+
+.pad button:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	flex: 1;
+	min-width: 220px;
+	max-width: 340px;
+}
+
+.live input,
+.live select {
+	font: inherit;
+	font-size: var(--text-base);
+	color: var(--text-primary);
+	background: var(--bg-elevated);
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-md);
+	padding: 6px 8px;
+	min-width: 0;
+	flex: 1;
+}
+
+.pad select {
+	flex: none;
+	width: 56px;
+}
+
+.live input:focus-visible,
+.live select:focus-visible,
+.pad button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.note {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
