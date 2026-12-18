@@ -225,3 +225,146 @@ export function saveSchedule(
 		"none",
 	);
 }
+
+/* ── Cameras (server/app/api/device_routes.py) ── */
+
+export interface CameraDevice {
+	id: number;
+	name: string;
+	kind: string;
+	status: "pending" | "enrolled";
+	state: "pending" | "offline" | "connected" | "online" | "error";
+	primary: boolean;
+	has_login: boolean;
+	username: string;
+	timezone: string;
+	fingerprint: string | null;
+	tls_pinned: boolean;
+	created_at: string | null;
+	enrolled_at: string | null;
+	last_seen: string | null;
+	last_error: string | null;
+	adoption_expires: string | null;
+}
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+export async function listCameras(apiBase: string): Promise<CameraDevice[]> {
+	const data = await request<{ devices: CameraDevice[] }>(
+		`${apiBase}/api/devices`,
+	);
+	return data.devices;
+}
+
+export async function createCamera(
+	apiBase: string,
+	name: string,
+): Promise<{ device: CameraDevice; adoption_code: string }> {
+	return request(`${apiBase}/api/devices`, {
+		method: "POST",
+		headers: JSON_HEADERS,
+		body: JSON.stringify({ name }),
+	});
+}
+
+export async function renewAdoption(
+	apiBase: string,
+	id: number,
+): Promise<{ device: CameraDevice; adoption_code: string }> {
+	return request(`${apiBase}/api/devices/${id}/adoption`, { method: "POST" });
+}
+
+export async function updateCamera(
+	apiBase: string,
+	id: number,
+	patch: Partial<{
+		name: string;
+		primary: boolean;
+		username: string;
+		password: string;
+		timezone: string;
+	}>,
+): Promise<CameraDevice> {
+	const data = await request<{ device: CameraDevice }>(
+		`${apiBase}/api/devices/${id}`,
+		{
+			method: "PATCH",
+			headers: JSON_HEADERS,
+			body: JSON.stringify(patch),
+		},
+	);
+	return data.device;
+}
+
+export async function deleteCamera(apiBase: string, id: number): Promise<void> {
+	await request(`${apiBase}/api/devices/${id}`, { method: "DELETE" });
+}
+
+export async function cameraCapture(
+	apiBase: string,
+	id: number,
+): Promise<number> {
+	const data = await request<{ task_id: number }>(
+		`${apiBase}/api/devices/${id}/capture`,
+		{
+			method: "POST",
+		},
+	);
+	return data.task_id;
+}
+
+export async function cameraMove(
+	apiBase: string,
+	id: number,
+	direction: "left" | "right" | "up" | "down",
+	steps: number,
+): Promise<void> {
+	await request(`${apiBase}/api/devices/${id}/move`, {
+		method: "POST",
+		headers: JSON_HEADERS,
+		body: JSON.stringify({ direction, steps }),
+	});
+}
+
+export async function cameraPresets(
+	apiBase: string,
+	id: number,
+): Promise<Record<string, string>> {
+	const data = await request<{ presets: Record<string, string> }>(
+		`${apiBase}/api/devices/${id}/presets`,
+	);
+	return data.presets;
+}
+
+export async function cameraSavePreset(
+	apiBase: string,
+	id: number,
+	name: string,
+): Promise<Record<string, string>> {
+	const data = await request<{ presets: Record<string, string> }>(
+		`${apiBase}/api/devices/${id}/presets`,
+		{ method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) },
+	);
+	return data.presets;
+}
+
+export async function cameraGotoPreset(
+	apiBase: string,
+	id: number,
+	slot: string,
+): Promise<void> {
+	await request(
+		`${apiBase}/api/devices/${id}/presets/${encodeURIComponent(slot)}`,
+		{
+			method: "POST",
+		},
+	);
+}
+
+export function cameraSnapshotUrl(
+	apiBase: string,
+	id: number,
+	bust: number,
+): string {
+	return `${apiBase}/api/devices/${id}/snapshot?t=${bust}`;
+}

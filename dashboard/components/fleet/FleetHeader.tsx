@@ -56,6 +56,12 @@ export default function FleetHeader({
 			</div>
 			<div className={styles.fleetSummary}>
 				<Link
+					href="/cameras"
+					className={`${styles.fleetChip} ${styles.cameraLink}`}
+				>
+					Cameras
+				</Link>
+				<Link
 					href="/camera"
 					className={`${styles.fleetChip} ${styles.cameraLink}`}
 					title="Open on a phone to use it as the camera"

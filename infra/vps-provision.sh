@@ -89,6 +89,7 @@ fi
 echo "== 4/6: ufw — board ingress ports only =="
 ufw allow 8000/tcp comment 'hesperus-iot board ingress (HTTP upload)'
 ufw allow 1883/tcp comment 'hesperus-iot board ingress (MQTT)'
+ufw allow 2223/tcp comment 'hesperus camera device gateway (SSH tunnels)'
 
 echo "== 5/6: nginx vhost — hesperus.ciocandco.com (HTTP-only bootstrap) =="
 # Two-stage write: the HTTPS server block references cert files that don't

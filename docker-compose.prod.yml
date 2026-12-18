@@ -59,6 +59,11 @@ services:
     command: !reset null
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
+    # Camera device gateway (server/app/devices/gateway.py): cameras dial out to
+    # this SSH port and hold a reverse tunnel. Public on purpose; key-only,
+    # no shells, each key may only forward its own two loopback ports.
+    ports:
+      - "2223:2223"
     volumes: !override
       - server_data:/app/data
       - firmware_data:/app/data/firmware
@@ -74,6 +79,10 @@ services:
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - LLM_FRAMEWORK=${LLM_FRAMEWORK:-sdk}  # sdk | langchain — see app/config.py llm_framework
       - OWNER_PASSWORD=${OWNER_PASSWORD:-}  # owner login (app/auth.py); empty = login off
+      - DEVICE_SECRET_KEY=${DEVICE_SECRET_KEY:-}  # Fernet key for camera logins (app/devices/secrets.py)
+      - DEVICE_GATEWAY_PORT=2223
+      - DEVICE_GATEWAY_PUBLIC_HOST=${DEVICE_GATEWAY_PUBLIC_HOST:-46.62.200.8}
+      - DEVICE_DATA_DIR=/app/data/devices
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - CLAUDE_SONNET_MODEL=${CLAUDE_SONNET_MODEL:-claude-sonnet-4-6}

@@ -16,6 +16,7 @@ from app.api.wifi_routes import router as wifi_router
 from app.api.agent_routes import router as agent_router
 from app.api.benchmark_routes import router as benchmark_router
 from app.api.camera_routes import router as camera_router
+from app.api.device_routes import router as device_router
 from app.mqtt.client import mqtt_client, mqtt_config
 from app.auth import OwnerAuthMiddleware, router as auth_router
 from app.db.database import create_tables
@@ -54,7 +55,25 @@ async def lifespan(app: FastAPI):
     if not settings.wifi_config_encryption_key:
         print("[WARN] wifi_config_encryption_key is not set — WiFi credentials stored unencrypted")
 
+    # Camera gateway + device manager (app/devices)
+    from app.devices.gateway import DeviceGateway
+    from app.devices.manager import manager as device_manager
+    gateway = None
+    if settings.device_gateway_port:
+        gateway = DeviceGateway(device_manager)
+        try:
+            await gateway.start()
+            device_manager.gateway = gateway
+        except OSError as e:
+            print(f"[WARN] Device gateway not started: {e}")
+            gateway = None
+    device_manager.start()
+
     yield
+
+    await device_manager.stop()
+    if gateway is not None:
+        await gateway.stop()
 
     # Disconnect MQTT
     await mqtt_client.client.disconnect()
@@ -99,6 +118,7 @@ app.include_router(wifi_router, prefix="/api")
 app.include_router(agent_router, prefix="/api")
 app.include_router(benchmark_router, prefix="/api")
 app.include_router(camera_router, prefix="/api")
+app.include_router(device_router, prefix="/api")
 
 
 @app.get("/health")

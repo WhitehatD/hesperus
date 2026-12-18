@@ -45,8 +45,20 @@ ENV_FILE="$DEPLOY_DIR/.env.prod"
 # passthrough kept only for manual model_key testing; production chat,
 # schedule planning, and image analysis all use OPENROUTER_API_KEY.
 
+# DEVICE_SECRET_KEY encrypts camera logins at rest (server/app/devices/secrets.py).
+# Rotating it would make every stored camera login unreadable, so it is carried
+# over from the existing file unless passed explicitly, and generated once.
+if [ -z "${DEVICE_SECRET_KEY:-}" ] && [ -f "$ENV_FILE" ]; then
+  DEVICE_SECRET_KEY=$(sed -n 's/^DEVICE_SECRET_KEY=//p' "$ENV_FILE")
+fi
+if [ -z "${DEVICE_SECRET_KEY:-}" ]; then
+  DEVICE_SECRET_KEY=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')
+  echo "generated DEVICE_SECRET_KEY"
+fi
+
 printf '%s\n' \
   "OPENROUTER_API_KEY=${OPENROUTER_API_KEY}" \
+  "DEVICE_SECRET_KEY=${DEVICE_SECRET_KEY}" \
   "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}" \
   "FIRMWARE_UPLOAD_TOKEN=${FIRMWARE_UPLOAD_TOKEN}" \
   "GEMINI_API_KEY=${GEMINI_API_KEY:-}" \

@@ -111,6 +111,22 @@ class Settings(BaseSettings):
     # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     wifi_config_encryption_key: str = ""
 
+    # ── Cameras (app/devices) ─────────────────────────
+    # Cameras running the Hesperus device agent dial out to this SSH gateway and
+    # hold a reverse tunnel, so the server controls them with no port forward on
+    # the camera's network. 0 disables the gateway.
+    device_gateway_port: int = 2223
+    # Where cameras reach the gateway (DNS-only name, not proxied). Goes into
+    # adoption codes. Port defaults to device_gateway_port.
+    device_gateway_public_host: str = ""
+    device_gateway_public_port: int = 0
+    # Loopback ports handed out to cameras for their HTTPS and RTSP, two each.
+    device_gateway_port_range: str = "20000-20999"
+    # Gateway host key and (dev only) the camera-login key live here.
+    device_data_dir: str = "./data/devices"
+    # Fernet key encrypting camera logins at rest. Production must set it.
+    device_secret_key: str = ""
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 

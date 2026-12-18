@@ -158,6 +158,8 @@ def on_connect(client, flags, rc, properties):
     """Called when MQTT connection is established."""
     mqtt_client.client.subscribe(settings.mqtt_topic_status)
     print(f"[OK] Subscribed to: {settings.mqtt_topic_status}")
+    # The primary network camera (app/devices) answers board commands.
+    mqtt_client.client.subscribe(settings.mqtt_topic_commands)
 
 
 @mqtt_client.on_message()
@@ -170,6 +172,13 @@ async def on_message(client, topic, payload, qos, properties):
     try:
         data = json.loads(message)
     except (json.JSONDecodeError, ValueError):
+        return
+
+    if topic == settings.mqtt_topic_commands:
+        if isinstance(data, dict):
+            import asyncio
+            from app.devices.manager import manager as device_manager
+            asyncio.create_task(device_manager.handle_command(data))
         return
 
     status = data.get("status")

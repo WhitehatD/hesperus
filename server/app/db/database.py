@@ -30,6 +30,7 @@ async def create_tables():
     import app.analysis.models  # noqa: F401 — register analysis result + CaptureLatency models
     import app.scheduler.models  # noqa: F401 — register scheduler models
     import app.agent.models  # noqa: F401 — register agent chat models
+    import app.devices.models  # noqa: F401 — register camera registry
     async with engine.begin() as conn:
         import sqlalchemy as sa
         # WAL mode: concurrent readers + writer (prevents poll SELECT blocking behind

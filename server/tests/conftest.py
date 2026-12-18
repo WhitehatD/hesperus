@@ -29,6 +29,8 @@ def _owner_login_off(monkeypatch):
     OWNER_PASSWORD in the environment can't 401 every other test."""
     from app.config import settings
     monkeypatch.setattr(settings, "owner_password", "")
+    # No real camera gateway socket in tests (test_devices.py starts its own).
+    monkeypatch.setattr(settings, "device_gateway_port", 0)
 
 
 @pytest.fixture
