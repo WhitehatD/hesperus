@@ -7,10 +7,7 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": [
-			"**",
-			"!lib/vendor"
-		]
+		"includes": ["**", "!lib/vendor"]
 	},
 	"formatter": {
 		"enabled": true,
